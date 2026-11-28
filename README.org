@@ -1,4 +1,12 @@
-* ivy-phpunit
+#+html: <p align="center"><img src="docs/assets/banner.png" alt="ivy-phpunit: Run PHPUnit tests from Emacs with Ivy's fuzzy completion" width="880"></p>
+
+#+html: <p align="center"><strong>Run PHPUnit tests from Emacs with Ivy's fuzzy completion</strong></p>
+
+#+html: <p align="center"><a href="https://elispore.conao3.com/?q=repo:conao3/ivy-phpunit"><img src="https://img.shields.io/static/v1?label=elispore&amp;message=ivy-phpunit&amp;color=c96442" alt="Elispore"></a> <a href="ivy-phpunit.el"><img src="https://img.shields.io/badge/Emacs-25.1%2B-7F5AB6" alt="Emacs 25.1+"></a> <a href="https://github.com/conao3/ivy-phpunit/stargazers"><img src="https://img.shields.io/github/stars/conao3/ivy-phpunit?style=flat" alt="GitHub stars"></a></p>
+
+#+html: <p align="center"><a href="#installation">Install</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
+
+#+html: <h1>ivy-phpunit</h1>
 
 Ivy interface for running PHPUnit tests in Emacs. Quickly select and execute test functions or classes using Ivy's fuzzy completion.
 
