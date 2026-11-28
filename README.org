@@ -36,7 +36,17 @@ Add keybindings to your PHP mode configuration:
             (local-set-key (kbd "C-x C") 'ivy-phpunit-list-test-classes)))
 #+END_SRC
 
+=ivy-phpunit-test-function= lists the test functions in the current buffer:
+
+[[file:images/test-function.png]]
+
+The screenshots use a sample PHPUnit project and the =modus-operandi= theme.
+
 *** Commands
+
+=ivy-phpunit-test-class= lists the test classes in the project:
+
+[[file:images/test-class.png]]
 
 | Command                        | Description                                          |
 |--------------------------------+------------------------------------------------------|
