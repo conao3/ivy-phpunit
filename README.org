@@ -13,7 +13,8 @@ Ivy interface for running PHPUnit tests in Emacs. Quickly select and execute tes
 ** Features
 
 - Select and run individual test functions from the current buffer
-- Run entire test classes with fuzzy matching
+- Run test methods from anywhere in a project, including parameterized tests
+- Run exact test classes with fuzzy matching
 - Quick-switch between test classes across your project
 - Configurable ignore list for setup/teardown methods
 
@@ -56,11 +57,26 @@ The screenshots use a sample PHPUnit project and the =modus-operandi= theme.
 
 [[file:images/test-class.png]]
 
-| Command                        | Description                                          |
-|--------------------------------+------------------------------------------------------|
-| =ivy-phpunit-test-function=    | Select and run a test function from the current buffer |
-| =ivy-phpunit-test-class=       | Select and run all tests in a class                  |
-| =ivy-phpunit-list-test-classes= | Browse and open test classes in your project         |
+| Command                             | Description                                           |
+|-------------------------------------+-------------------------------------------------------|
+| =ivy-phpunit-test-function=         | Select a function name from the current file          |
+| =ivy-phpunit-test-project-function= | Select a PHPUnit-discovered method from the project  |
+| =ivy-phpunit-test-class=            | Select and run all tests in a class                   |
+| =ivy-phpunit-list-test-classes=     | Browse and open test classes in the project          |
+
+Use =M-x ivy-phpunit-test-project-function= when the test file isn't open.
+It shows fully qualified =Namespace\ClassName::method= candidates, and
+selecting a parameterized method runs all of its data sets. Class and
+project method discovery use the configured =phpunit.el= runner and its
+=--list-tests= output. If nothing appears, try =phpunit --list-tests= from
+the project root with the same PHPUnit configuration.
+
+The current-file picker scans PHP declarations without invoking PHPUnit
+to build the list. Use the project picker if you want only methods that
+PHPUnit recognizes as tests. The class browser looks for a PHP filename
+matching the unqualified class name (for example, =InvoiceTest.php=).
+If several files have that name, choose the correct project-relative
+path.
 
 ** Configuration
 
@@ -78,6 +94,21 @@ To show all functions, set an empty list:
 (setq ivy-phpunit-ignorelist '())
 #+END_SRC
 
+** Development
+
+With =ivy= and =phpunit.el= already installed, run the ERT tests from the
+repository root. No package downloads or external services are needed.
+
+#+BEGIN_SRC sh
+emacs -Q --batch -f package-initialize -L . \
+  -l tests/ivy-phpunit-test.el -f ert-run-tests-batch-and-exit
+#+END_SRC
+
+To also run the end-to-end fixture test, set
+=IVY_PHPUNIT_TEST_EXECUTABLE= to the absolute path of a local PHPUnit
+13.5 executable and rerun the command. The fixture checks class and
+method selection through =phpunit.el= without using any external service.
+
 ** Credits
 
 - [[https://github.com/abo-abo/swiper][ivy/swiper]] by abo-abo
@@ -87,4 +118,4 @@ To show all functions, set an empty list:
 
 ** License
 
-GPL-3.0
+GPL-3.0-or-later

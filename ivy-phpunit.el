@@ -1,11 +1,11 @@
-;;; ivy-phpunit.el --- Ivy integration for phpunit.el
+;;; ivy-phpunit.el --- Select and run PHPUnit tests with Ivy -*- lexical-binding: t -*-
 
 ;; Copyright (C) 2018, 12pt
 
 ;; Author: 12pt
-;; URL: https://github.com/12pt/ivy-phpunit
+;; URL: https://github.com/conao3/ivy-phpunit
 ;; Version: 0.0.1
-;; Keywords: convenience tools ivy phpunit php
+;; Keywords: convenience, tools
 ;; Package-Requires: ((emacs "25.1") (ivy "0.10.0") (phpunit "0.7.0"))
 
 ;; This file is not part of GNU Emacs.
@@ -25,106 +25,185 @@
 
 ;;; Commentary:
 ;;
-;; You should always be able to find the latest version here at <URL:https://github.com/12pt/ivy-phpunit.el/>
-;; This project is inspired by helm-phpunit but also provides additional utility such as selecting classes to test,
-;; and allowing for fast swapping between test classes with ivy-phpunit-list-test-classes.
-;;
-;; Require the package and then call either `ivy-phpunit-test-function', `ivy-phpunit-list-test-classes', or `ivy-phpunit-test-class'.
+;; Use Ivy to run PHPUnit classes and methods or open test files.
+;; Run M-x ivy-phpunit-test-function for the current buffer or
+;; M-x ivy-phpunit-test-project-function for the entire project.
 
 ;;; Code:
-(require 'phpunit)
+
 (require 'ivy)
+(require 'phpunit)
 
 (defgroup ivy-phpunit nil
   "Quick running of PHPUnit tests."
-  :group 'convenience)
+  :group 'convenience
+  :prefix "ivy-phpunit-")
 
 (defcustom ivy-phpunit-ignorelist '("setUp" "tearDown")
-  "Functions to ignore when listing test candidates."
+  "Function names to omit from the current-buffer method picker."
   :type '(repeat string)
   :options '("setUpBeforeClass" "tearDownAfterClass")
   :group 'ivy-phpunit)
 
+(defconst ivy-phpunit--identifier "[[:alpha:]_][[:alnum:]_]*"
+  "Regular expression matching a PHP identifier in test listings.")
+
 (defconst ivy-phpunit-list-tests
-  "^ - \\(?1:[[:word:]]+\\)::\\(?2:[[:word:]]+\\)$"
-  "Regular expression for PHPUnit's response to --list-tests.")
+  (concat "^[ \t]*-[ \t]+\\\\?"
+          "\\(?1:" ivy-phpunit--identifier
+          "\\(?:\\\\" ivy-phpunit--identifier "\\)*\\)::"
+          "\\(?2:" ivy-phpunit--identifier "\\)"
+          "\\(?:[ \t]*\\(?:with data set[ \t]+\\)?"
+          "\\(?:#[[:digit:]]+\\|\".*\"\\)\\)?[ \t]*\r?$")
+  "Regular expression matching a class and method in PHPUnit's --list-tests.")
 
 (defun ivy-phpunit--find-funcs ()
-  "Find all the PHP function names in the current buffer and insert them into a list."
-  (let (funcs '())
-    (save-excursion
-      (goto-char (point-min))
-      (while (search-forward-regexp php-beginning-of-defun-regexp nil t)
-        (unless (member (match-string-no-properties 1) ivy-phpunit-ignorelist)
-          (add-to-list 'funcs (match-string-no-properties 1)))))
+  "Return the non-ignored PHP function names in the current buffer."
+  (let (funcs)
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (goto-char (point-min))
+          (while (re-search-forward php-beginning-of-defun-regexp nil t)
+            (let* ((name (match-string-no-properties 1))
+                   (start (match-beginning 1))
+                   (state (save-excursion (syntax-ppss start))))
+              (unless (or (nth 3 state) (nth 4 state)
+                          (member name ivy-phpunit-ignorelist)
+                          (member name funcs))
+                (push name funcs)))))))
     funcs))
 
+(defun ivy-phpunit--pcre-quote (name)
+  "Quote NAME for literal matching in a slash-delimited PCRE pattern."
+  (replace-regexp-in-string
+   (regexp-opt '("\\" "/" "." "^" "$" "*" "+" "?" "(" ")" "[" "]" "{" "}" "|"))
+   (lambda (match) (concat "\\" match))
+   name t t))
+
+(defun ivy-phpunit--filter-args (classname &optional method)
+  "Return PHPUnit filter arguments for CLASSNAME and optional METHOD.
+If CLASSNAME is nil, match METHOD in any class in the selected file."
+  (let ((pattern (concat (when classname
+                           (concat "^" (ivy-phpunit--pcre-quote classname)))
+                         "::"
+                         (when method
+                           (concat (ivy-phpunit--pcre-quote method)
+                                   "(?: with data set |$)")))))
+    (concat "--filter " (shell-quote-argument (concat "/" pattern "/")))))
+
 (defun ivy-phpunit--test-func (func-name &optional filename)
-  "Run a test given its name via FUNC-NAME.
-If non-nil, use FILENAME as the name of the file the test class/FUNC-NAME exists in."
-  (let* ((filename (or filename buffer-file-name))
-         (args (s-concat
-                (shell-quote-argument filename)
-                " --filter '" (phpunit-get-current-class) "::" func-name "'"))) ; select the test
-    (phpunit-run args)))
+  "Run FUNC-NAME in FILENAME, defaulting to the current buffer's file."
+  (let ((file (or filename buffer-file-name)))
+    (unless file
+      (user-error "The current buffer is not visiting a file"))
+    (setq file (expand-file-name file))
+    (phpunit-run
+     (concat (ivy-phpunit--filter-args nil func-name) " "
+             (shell-quote-argument (or (file-remote-p file 'localname) file))))))
 
 (defun ivy-phpunit--parse-tests (output)
-  "Split the string OUTPUT into a list of (classname . testname).
-Expecting OUTPUT to be the result of running phpunit --list-tests."
+  "Return unique (CLASS METHOD) pairs from PHPUnit --list-tests OUTPUT.
+Preserve the historical reverse listing order for programmatic callers."
   (let ((pos 0)
+        (case-fold-search nil)
+        (seen (make-hash-table :test 'equal))
         matches)
-    (while (string-match ivy-phpunit-list-tests output pos)
-      (push
-       (list (match-string-no-properties 1 output) (match-string-no-properties 2 output))
-       matches)
-      (setq pos (match-end 0)))
+    (save-match-data
+      (while (string-match ivy-phpunit-list-tests output pos)
+        (let ((test (list (match-string-no-properties 1 output)
+                          (match-string-no-properties 2 output))))
+          (unless (gethash test seen)
+            (puthash test t seen)
+            (push test matches)))
+        (setq pos (match-end 0))))
     matches))
 
 (defun ivy-phpunit--filter-classes (test-names)
-  "Convert the TEST-NAMES list of (class . function) to a flat list of just the classes."
-  (delete-dups (mapcar 'car test-names)))
+  "Return the unique class names in TEST-NAMES, a list of (CLASS METHOD)."
+  (delete-dups (mapcar #'car test-names)))
 
-(defun ivy-phpunit--filter-functions (test-names)
-  "Convert the TEST-NAMES list of (class . function) to a flat list of just the functions."
-  (delete-dups (mapcar 'cdr test-names)))
+(defun ivy-phpunit--project-tests ()
+  "Return test class and method names from the configured PHPUnit command."
+  (ivy-phpunit--parse-tests (phpunit--execute "--list-tests")))
+
+(defun ivy-phpunit--read-project (prompt candidates caller action)
+  "Ask with PROMPT for one of CANDIDATES and call ACTION in Ivy CALLER."
+  (unless candidates
+    (user-error "PHPUnit listed no tests; check the project configuration"))
+  (ivy-read prompt candidates :sort t :require-match t
+            :caller caller :action action))
 
 (defun ivy-phpunit--class-to-file-path (classname)
-  "Attempt to get the source file for the given test.
-We do this by recursively searching from the project root for files matching the CLASSNAME, and picking the first one."
-  (let ((project-root (phpunit-get-root-directory)))
-    (car (directory-files-recursively project-root (s-concat classname ".php")))))
+  "Find a source file for CLASSNAME by its exact, unqualified PHP filename.
+When several files match, prompt with their project-relative paths."
+  (let* ((root (phpunit-get-root-directory))
+         (basename (car (last (split-string classname "\\\\" t))))
+         (case-fold-search nil)
+         (files (directory-files-recursively
+                 root (concat "\\`" (regexp-quote (concat basename ".php"))
+                              "\\'"))))
+    (cond
+     ((null files)
+      (user-error "Cannot find %s.php under %s" basename root))
+     ((null (cdr files)) (car files))
+     (t
+      (let ((choices (mapcar (lambda (file)
+                               (cons (file-relative-name file root) file))
+                             files)))
+        (cdr (assoc (completing-read (format "File for %s: " classname)
+                                     choices nil t)
+                    choices)))))))
 
-;;-----------------------------------------------------------------------------------------------
-
+;;;###autoload
 (defun ivy-phpunit-list-test-classes ()
-  "Find all the test classes in this project.
-If called interactively, allow the user to quick-switch via ivy to the class.
-If not, just return a list of classes."
+  "Browse and open PHPUnit test classes in the current project.
+When called from Lisp, return a list of (CLASS METHOD) pairs instead."
   (interactive)
-  (let* ((output (phpunit--execute "--list-tests"))
-         (tests (ivy-phpunit--parse-tests output)))
+  (let ((tests (ivy-phpunit--project-tests)))
     (if (called-interactively-p 'any)
-        (ivy-read "Edit a test: " (ivy-phpunit--filter-classes tests)
-                  :sort t
-                  :caller 'ivy-phpunit-list-test-classes
-                  :action (lambda (classname) (find-file (ivy-phpunit--class-to-file-path classname))))
+        (ivy-phpunit--read-project
+         "Edit a test: " (ivy-phpunit--filter-classes tests)
+         'ivy-phpunit-list-test-classes
+         (lambda (classname)
+           (find-file (ivy-phpunit--class-to-file-path classname))))
       tests)))
 
+;;;###autoload
 (defun ivy-phpunit-test-class ()
-  "Find all test classes in the current project and enable the user to test it."
+  "Select and run a PHPUnit test class in the current project."
   (interactive)
-  (ivy-read "Class to test: " (ivy-phpunit--filter-classes (ivy-phpunit-list-test-classes))
-            :sort t
-            :caller 'ivy-phpunit-test-class
-            :action (lambda (classname) (phpunit-run (s-concat "--filter '" classname "'")))))
+  (ivy-phpunit--read-project
+   "Class to test: " (ivy-phpunit--filter-classes (ivy-phpunit--project-tests))
+   'ivy-phpunit-test-class
+   (lambda (classname) (phpunit-run (ivy-phpunit--filter-args classname)))))
 
+;;;###autoload
 (defun ivy-phpunit-test-function ()
-  "Find all the test functions in the current buffer and allow user to select one to test."
+  "Select and run a PHP function from the current file."
   (interactive)
-  (ivy-read "Function to test: " (ivy-phpunit--find-funcs)
-            :sort t
-            :caller 'ivy-phpunit-select-test
-            :action (lambda (x) (ivy-phpunit--test-func x))))
+  (unless buffer-file-name
+    (user-error "The current buffer is not visiting a file"))
+  (let ((funcs (ivy-phpunit--find-funcs)))
+    (unless funcs
+      (user-error "No non-ignored PHP functions found in the current file"))
+    (ivy-read "Function to test: " funcs :sort t :require-match t
+              :caller 'ivy-phpunit-select-test :action #'ivy-phpunit--test-func)))
+
+;;;###autoload
+(defun ivy-phpunit-test-project-function ()
+  "Select and run a PHPUnit test method from anywhere in the current project.
+Selecting a parameterized method runs all of its data sets."
+  (interactive)
+  (ivy-phpunit--read-project
+   "Project function to test: "
+   (mapcar (lambda (test) (concat (car test) "::" (cadr test)))
+           (ivy-phpunit--project-tests))
+   'ivy-phpunit-test-project-function
+   (lambda (selection)
+     (let ((parts (split-string selection "::")))
+       (phpunit-run (ivy-phpunit--filter-args (car parts) (cadr parts)))))))
 
 (provide 'ivy-phpunit)
 
