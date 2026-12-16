@@ -1,0 +1,51 @@
+name: CI
+
+'on':
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        emacs-version: ['29.4', '30.1']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: purcell/setup-emacs@v8.0
+        with:
+          version: ${{ matrix.emacs-version }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: dom, mbstring, xml, xmlwriter
+          tools: phpunit:13.5.1
+          coverage: none
+      - name: Install Emacs dependencies
+        run: |
+          emacs -Q --batch -l package \
+            --eval '(add-to-list (quote package-archives) (cons "melpa" "https://melpa.org/packages/") t)' \
+            -f package-refresh-contents \
+            --eval '(mapc (function package-install) (quote (ivy phpunit)))'
+      - name: Byte compile
+        run: |
+          emacs -Q --batch -f package-initialize -L . \
+            --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile ivy-phpunit.el
+      - name: Run ERT with the PHPUnit fixture
+        run: |
+          phpunit_executable="$(command -v phpunit)"
+          IVY_PHPUNIT_TEST_EXECUTABLE="$phpunit_executable" \
+            emacs -Q --batch -f package-initialize -L . \
+            -l tests/ivy-phpunit-test.el -f ert-run-tests-batch-and-exit
