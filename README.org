@@ -96,18 +96,20 @@ To show all functions, set an empty list:
 
 ** Development
 
-With =ivy= and =phpunit.el= already installed, run the ERT tests from the
-repository root. No package downloads or external services are needed.
+With =ivy= and =phpunit.el= already installed, run =make check= from the
+repository root. It checks documentation, byte-compiles the package and
+tests with warnings treated as errors, and runs ERT. It does not download
+packages or leave compiled files in the checkout.
+
+Set =IVY_PHPUNIT_TEST_EXECUTABLE= to the absolute path of a local PHPUnit
+13.5 executable to include the end-to-end fixture test:
 
 #+BEGIN_SRC sh
-emacs -Q --batch -f package-initialize -L . \
-  -l tests/ivy-phpunit-test.el -f ert-run-tests-batch-and-exit
+IVY_PHPUNIT_TEST_EXECUTABLE="$(command -v phpunit)" make check
 #+END_SRC
 
-To also run the end-to-end fixture test, set
-=IVY_PHPUNIT_TEST_EXECUTABLE= to the absolute path of a local PHPUnit
-13.5 executable and rerun the command. The fixture checks class and
-method selection through =phpunit.el= without using any external service.
+The fixture checks class and method selection through =phpunit.el=
+without using any external service.
 
 ** Credits
 

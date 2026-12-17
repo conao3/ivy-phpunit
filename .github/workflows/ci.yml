@@ -39,13 +39,7 @@ jobs:
             --eval '(add-to-list (quote package-archives) (cons "melpa" "https://melpa.org/packages/") t)' \
             -f package-refresh-contents \
             --eval '(mapc (function package-install) (quote (ivy phpunit)))'
-      - name: Byte compile
-        run: |
-          emacs -Q --batch -f package-initialize -L . \
-            --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile ivy-phpunit.el
-      - name: Run ERT with the PHPUnit fixture
+      - name: Check documentation, compile, and test
         run: |
           phpunit_executable="$(command -v phpunit)"
-          IVY_PHPUNIT_TEST_EXECUTABLE="$phpunit_executable" \
-            emacs -Q --batch -f package-initialize -L . \
-            -l tests/ivy-phpunit-test.el -f ert-run-tests-batch-and-exit
+          IVY_PHPUNIT_TEST_EXECUTABLE="$phpunit_executable" make check

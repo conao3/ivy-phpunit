@@ -160,7 +160,7 @@
       (should-error (ivy-phpunit-test-function) :type 'user-error))))
 
 (defun ivy-phpunit-test--assert-run (buffer count)
-  "Assert BUFFER reports exactly COUNT passing PHP tests."
+  "Assert exactly COUNT PHP test successes in BUFFER."
   (unwind-protect
       (let ((deadline (+ (float-time) 10)))
         (while (and (get-buffer-process buffer) (< (float-time) deadline))

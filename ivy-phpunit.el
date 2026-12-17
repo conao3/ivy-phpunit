@@ -40,7 +40,7 @@
   :prefix "ivy-phpunit-")
 
 (defcustom ivy-phpunit-ignorelist '("setUp" "tearDown")
-  "Function names to omit from the current-buffer method picker."
+  "Function names to omit when selecting methods in the current buffer."
   :type '(repeat string)
   :options '("setUpBeforeClass" "tearDownAfterClass")
   :group 'ivy-phpunit)
