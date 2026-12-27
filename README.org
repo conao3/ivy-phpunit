@@ -1,123 +1,62 @@
+#+author: conao3
 #+html: <p align="center"><img src="docs/assets/banner.png" alt="ivy-phpunit: Run PHPUnit tests from Emacs with Ivy's fuzzy completion" width="880"></p>
-
 #+html: <p align="center"><strong>Run PHPUnit tests from Emacs with Ivy's fuzzy completion</strong></p>
-
 #+html: <p align="center"><a href="https://elispore.conao3.com/?q=repo:conao3/ivy-phpunit"><img src="https://img.shields.io/static/v1?label=elispore&amp;message=ivy-phpunit&amp;color=c96442" alt="Elispore"></a> <a href="ivy-phpunit.el"><img src="https://img.shields.io/badge/Emacs-25.1%2B-7F5AB6" alt="Emacs 25.1+"></a> <a href="https://github.com/conao3/ivy-phpunit/stargazers"><img src="https://img.shields.io/github/stars/conao3/ivy-phpunit?style=flat" alt="GitHub stars"></a></p>
-
 #+html: <p align="center"><a href="#installation">Install</a> | <a href="#usage">Usage</a> | <a href="#license">License</a></p>
-
 #+html: <h1>ivy-phpunit</h1>
 
-Ivy interface for running PHPUnit tests in Emacs. Quickly select and execute test functions or classes using Ivy's fuzzy completion.
+Running a single PHPUnit test method or class in a large PHP repository often forces you to type long =--filter= arguments or switch to a terminal. =ivy-phpunit= connects =phpunit.el= with Ivy's fuzzy completion so you can search and execute PHPUnit functions and classes directly inside Emacs. It requires Emacs 25.1+, =ivy= 0.10.0+, and =phpunit= 0.7.0+ (both available on MELPA).
 
-** Features
+* Installation
 
-- Select and run individual test functions from the current buffer
-- Run test methods from anywhere in a project, including parameterized tests
-- Run exact test classes with fuzzy matching
-- Quick-switch between test classes across your project
-- Configurable ignore list for setup/teardown methods
+Install =ivy= and =phpunit= from MELPA, then install =ivy-phpunit= from GitHub via =package-vc-install=, =leaf=, or manual =load-path=:
 
-** Requirements
+#+begin_src emacs-lisp
+;; Built-in package-vc (Emacs 29+)
+(package-vc-install "https://github.com/conao3/ivy-phpunit")
+#+end_src
 
-- Emacs 25.1 or later
-- [[https://github.com/abo-abo/swiper][ivy]] 0.10.0 or later
-- [[https://github.com/nlamirault/phpunit.el][phpunit.el]] 0.7.0 or later
+#+begin_src emacs-lisp
+;; With leaf
+(leaf ivy :ensure t)
+(leaf phpunit :ensure t)
 
-** Installation
+(leaf ivy-phpunit
+  :vc (:url "https://github.com/conao3/ivy-phpunit")
+  :commands (ivy-phpunit-test-function
+             ivy-phpunit-test-project-function
+             ivy-phpunit-test-class
+             ivy-phpunit-list-test-classes))
+#+end_src
 
-Clone this repository and add it to your load path:
+For manual installation, clone the repository and add it to =load-path=:
 
-#+BEGIN_SRC emacs-lisp
+#+begin_src emacs-lisp
 (add-to-list 'load-path "/path/to/ivy-phpunit")
 (require 'ivy-phpunit)
-#+END_SRC
+#+end_src
 
-** Usage
+* Usage
 
-Add keybindings to your PHP mode configuration:
+Bind the commands in =php-mode-map= or invoke them via =M-x=:
 
-#+BEGIN_SRC emacs-lisp
-(add-hook 'php-mode-hook
-          (lambda ()
-            (local-set-key (kbd "C-x t") 'ivy-phpunit-test-function)
-            (local-set-key (kbd "C-x c") 'ivy-phpunit-test-class)
-            (local-set-key (kbd "C-x C") 'ivy-phpunit-list-test-classes)))
-#+END_SRC
+#+begin_src emacs-lisp
+(with-eval-after-load 'php-mode
+  (define-key php-mode-map (kbd "C-c t f") #'ivy-phpunit-test-function)
+  (define-key php-mode-map (kbd "C-c t p") #'ivy-phpunit-test-project-function)
+  (define-key php-mode-map (kbd "C-c t c") #'ivy-phpunit-test-class))
 
-=ivy-phpunit-test-function= lists the test functions in the current buffer:
-
-[[file:images/test-function.png]]
-
-The screenshots use a sample PHPUnit project and the =modus-operandi= theme.
-
-*** Commands
-
-=ivy-phpunit-test-class= lists the test classes in the project:
-
-[[file:images/test-class.png]]
-
-| Command                             | Description                                           |
-|-------------------------------------+-------------------------------------------------------|
-| =ivy-phpunit-test-function=         | Select a function name from the current file          |
-| =ivy-phpunit-test-project-function= | Select a PHPUnit-discovered method from the project  |
-| =ivy-phpunit-test-class=            | Select and run all tests in a class                   |
-| =ivy-phpunit-list-test-classes=     | Browse and open test classes in the project          |
-
-Use =M-x ivy-phpunit-test-project-function= when the test file isn't open.
-It shows fully qualified =Namespace\ClassName::method= candidates, and
-selecting a parameterized method runs all of its data sets. Class and
-project method discovery use the configured =phpunit.el= runner and its
-=--list-tests= output. If nothing appears, try =phpunit --list-tests= from
-the project root with the same PHPUnit configuration.
-
-The current-file picker scans PHP declarations without invoking PHPUnit
-to build the list. Use the project picker if you want only methods that
-PHPUnit recognizes as tests. The class browser looks for a PHP filename
-matching the unqualified class name (for example, =InvoiceTest.php=).
-If several files have that name, choose the correct project-relative
-path.
-
-** Configuration
-
-*** Ignored Functions
-
-By default, =setUp= and =tearDown= methods are excluded from the function list. Customize this with:
-
-#+BEGIN_SRC emacs-lisp
+;; Skip helper methods when selecting tests in the current buffer
 (setq ivy-phpunit-ignorelist '("setUp" "tearDown" "setUpBeforeClass"))
-#+END_SRC
+#+end_src
 
-To show all functions, set an empty list:
+Available commands:
 
-#+BEGIN_SRC emacs-lisp
-(setq ivy-phpunit-ignorelist '())
-#+END_SRC
+- =ivy-phpunit-test-function=: pick and run a test method from the current buffer, skipping entries in =ivy-phpunit-ignorelist=.
+- =ivy-phpunit-test-project-function=: pick and run any project test discovered through =phpunit --list-tests=.
+- =ivy-phpunit-test-class=: pick and run a test class across the project.
+- =ivy-phpunit-list-test-classes=: list available PHPUnit test classes in the project.
 
-** Development
+* License
 
-With =ivy= and =phpunit.el= already installed, run =make check= from the
-repository root. It checks documentation, byte-compiles the package and
-tests with warnings treated as errors, and runs ERT. It does not download
-packages or leave compiled files in the checkout.
-
-Set =IVY_PHPUNIT_TEST_EXECUTABLE= to the absolute path of a local PHPUnit
-13.5 executable to include the end-to-end fixture test:
-
-#+BEGIN_SRC sh
-IVY_PHPUNIT_TEST_EXECUTABLE="$(command -v phpunit)" make check
-#+END_SRC
-
-The fixture checks class and method selection through =phpunit.el=
-without using any external service.
-
-** Credits
-
-- [[https://github.com/abo-abo/swiper][ivy/swiper]] by abo-abo
-- [[https://github.com/eric-hansen/helm-phpunit][helm-phpunit]] by eric-hansen
-- [[https://github.com/nlamirault/phpunit.el][phpunit.el]] by nlamirault
-- [[https://phpunit.de][PHPUnit]]
-
-** License
-
-GPL-3.0-or-later
+GPL-3.0-or-later. See [[file:LICENSE][LICENSE]] for details.
